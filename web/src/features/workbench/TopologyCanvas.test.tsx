@@ -23,7 +23,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
       children,
     }: {
       nodes: { id: string; type?: string; data: unknown }[];
-      edges: { id: string; label?: string; animated?: boolean }[];
+      edges: { id: string; source: string; target: string; label?: string; animated?: boolean }[];
       nodeTypes: Record<string, React.ComponentType<{ data: unknown }>>;
       children: React.ReactNode;
     }) => (
@@ -33,7 +33,13 @@ vi.mock("@xyflow/react", async (importOriginal) => {
           return NodeComponent ? <NodeComponent key={node.id} data={node.data} /> : null;
         })}
         {edges.map((edge) => (
-          <span key={edge.id} data-testid={edge.id} data-animated={String(edge.animated)}>
+          <span
+            key={edge.id}
+            data-testid={edge.id}
+            data-animated={String(edge.animated)}
+            data-source={edge.source}
+            data-target={edge.target}
+          >
             {edge.label}
           </span>
         ))}
@@ -87,7 +93,41 @@ afterEach(() => {
   document.documentElement.classList.remove("dark");
 });
 
+function expectBankBToBankAPayment(directory: Institution[]) {
+  const reversedPayment: TransferResponse = {
+    ...selfTransfer,
+    state: "COMPLETED",
+    currentStage: "COMPLETED",
+    from: { institutionId: "bank-b", accountReference: "ACC-2" },
+    to: { institutionId: "bank-a", accountReference: "ACC-1" },
+  };
+  renderWithProviders(
+    <TopologyCanvas
+      participants={directory}
+      faults={[]}
+      activeTransfer={reversedPayment}
+      onQuickToggleTimeout={vi.fn()}
+    />,
+  );
+
+  const debitEdge = screen.getByTestId("e-bank-b-hub");
+  expect(debitEdge).toHaveAttribute("data-source", "bank-b");
+  expect(debitEdge).toHaveAttribute("data-target", "finsim-hub");
+  const creditEdge = screen.getByTestId("e-bank-a-hub");
+  expect(creditEdge).toHaveAttribute("data-source", "finsim-hub");
+  expect(creditEdge).toHaveAttribute("data-target", "bank-a");
+  expect(creditEdge).toHaveTextContent("CREDIT");
+}
+
 describe("TopologyCanvas", () => {
+  it("orients payment legs by role, not participant order", () => {
+    expectBankBToBankAPayment(participants);
+  });
+
+  it("orients payment legs after the directory is reordered", () => {
+    expectBankBToBankAPayment([...participants].reverse());
+  });
+
   it("shows both DEBIT and CREDIT badges for a same institution transfer", () => {
     renderWithProviders(
       <TopologyCanvas

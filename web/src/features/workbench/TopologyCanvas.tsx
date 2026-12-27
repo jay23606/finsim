@@ -265,12 +265,19 @@ export function TopologyCanvas({
         },
       });
 
+      // Direction follows the payment legs, not array position: the debit leg runs
+      // participant -> switch, the credit leg runs switch -> participant. Neutral
+      // membership edges keep the participant -> switch direction.
+      const participantSide = isLeft ? "right" : "left";
+      const hubSide = isLeft ? "left" : "right";
+      const creditLeg = !isSource && isDest && !debitFailed;
+
       builtEdges.push({
         id: `e-${inst.id}-hub`,
-        source: isLeft ? inst.id : "finsim-hub",
-        sourceHandle: isLeft ? "right-src" : "hub-right-src",
-        target: isLeft ? "finsim-hub" : inst.id,
-        targetHandle: isLeft ? "hub-left-tgt" : "left-tgt",
+        source: creditLeg ? "finsim-hub" : inst.id,
+        sourceHandle: creditLeg ? `hub-${hubSide}-src` : `${participantSide}-src`,
+        target: creditLeg ? inst.id : "finsim-hub",
+        targetHandle: creditLeg ? `${participantSide}-tgt` : `hub-${hubSide}-tgt`,
         animated: !reducedMotion && Boolean((isSource || (isDest && !debitFailed)) && !isSettled),
         label: edgeLabel,
         labelStyle: {

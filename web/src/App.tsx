@@ -233,7 +233,7 @@ function AppShell({
   };
 
   const handleSaveLiveConnection = (trimmedUrl: string, trimmedToken: string) => {
-    setStoredApiBaseUrl(trimmedUrl);
+    const persisted = setStoredApiBaseUrl(trimmedUrl);
     onApiBaseUrlChange(trimmedUrl);
     setStoredOperatorToken(trimmedToken);
     setOperatorToken(trimmedToken);
@@ -245,10 +245,12 @@ function AppShell({
       setPendingTxId(null);
     }
     queryClient.invalidateQueries();
+    const sessionNote =
+      persisted === false ? " (this session only; browser storage unavailable)" : "";
     showToast(
       trimmedToken
-        ? `Live API updated (${trimmedUrl || "default (proxy)"} · session token set)`
-        : `API Base URL updated: ${trimmedUrl || "default (proxy)"}`,
+        ? `Live API updated (${trimmedUrl || "default (proxy)"} · session token set)${sessionNote}`
+        : `API Base URL updated: ${trimmedUrl || "default (proxy)"}${sessionNote}`,
       "info",
     );
   };

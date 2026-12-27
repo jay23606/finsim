@@ -22,6 +22,8 @@ export const API_BASE_STORAGE_KEY = "finsim.apiBaseUrl";
 export const OPERATOR_TOKEN_STORAGE_KEY = "finsim.operatorToken";
 
 let inMemoryOperatorToken = "";
+// Holds an API base URL whose browser storage write failed; lost on page refresh by design.
+let sessionOnlyApiBaseUrl: string | null = null;
 
 function getSessionStorage(): Storage | null {
   if (typeof window === "undefined") {
@@ -87,17 +89,35 @@ export function clearStoredOperatorToken(storage?: Storage): void {
 }
 
 export function getStoredApiBaseUrl(): string {
-  if (typeof window !== "undefined" && window.localStorage) {
-    const val = window.localStorage.getItem(API_BASE_STORAGE_KEY);
-    if (val !== null) return val;
+  if (sessionOnlyApiBaseUrl !== null) return sessionOnlyApiBaseUrl;
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      const val = window.localStorage.getItem(API_BASE_STORAGE_KEY);
+      if (val !== null) return val;
+    }
+  } catch {
+    // Storage access can be denied (DOMException); fall back to the build-time base URL.
   }
   return import.meta.env.VITE_API_BASE_URL ?? "";
 }
 
-export function setStoredApiBaseUrl(url: string): void {
-  if (typeof window !== "undefined" && window.localStorage) {
-    window.localStorage.setItem(API_BASE_STORAGE_KEY, url);
+/**
+ * Persists the API base URL. Returns true only when the browser storage write succeeded.
+ * When it fails, the URL is kept in memory for this page session only and false is returned,
+ * so callers must not report the connection as saved.
+ */
+export function setStoredApiBaseUrl(url: string): boolean {
+  try {
+    if (typeof window !== "undefined" && window.localStorage) {
+      window.localStorage.setItem(API_BASE_STORAGE_KEY, url);
+      sessionOnlyApiBaseUrl = null;
+      return true;
+    }
+  } catch {
+    // Storage access or write was denied; fall through to the session-only value.
   }
+  sessionOnlyApiBaseUrl = url;
+  return false;
 }
 
 export class ApiClientError extends Error {

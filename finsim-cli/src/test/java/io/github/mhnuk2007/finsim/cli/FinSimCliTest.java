@@ -1566,4 +1566,83 @@ class FinSimCliTest {
     assertThat(help.exit()).isZero();
     assertThat(help.out()).contains("--id", "--name", "--currencies", "--finsim", "--json");
   }
+
+  @Test
+  void liveJsonRunWithAssertionFailureAndSkippedBalancesFailsWithFailedStatus(
+      @org.junit.jupiter.api.io.TempDir Path tmpDir) throws Exception {
+    Path scenario = tmpDir.resolve("live-fail-skipped.yaml");
+    Files.writeString(
+        scenario,
+        """
+        version: "finsim/scenario/v1"
+        name: "live-fail-skipped"
+        network: "sandbox"
+        seed: 1
+        participants:
+          - id: "bank-a"
+            accounts: [{ reference: "ACC-1", initialBalance: "10.00", currency: "USD" }]
+          - id: "bank-b"
+            accounts: [{ reference: "ACC-2", initialBalance: "0.00", currency: "USD" }]
+        steps:
+          - step: 1
+            action: "TRANSFER"
+            from: "bank-a:ACC-1"
+            to: "bank-b:ACC-2"
+            amount: "1.00"
+            currency: "USD"
+            expectedState: "FAILED"
+        assertions:
+          balances:
+            - account: "bank-a:ACC-1"
+              expectedBalance: "9.00"
+        """);
+    String url = stubFinSim(200, "{\"transactionId\":\"tx-live-1\",\"state\":\"COMPLETED\"}");
+
+    Result result =
+        run("scenario", "run", scenario.toString(), "--live", "--finsim", url, "--json");
+
+    assertThat(result.exit()).isEqualTo(FinSimCli.EXIT_FAILED);
+    assertThat(result.out())
+        .contains("\"status\":\"FAILED\"")
+        .contains("\"passed\":false")
+        .contains("\"skippedBalanceAssertions\":1");
+  }
+
+  @Test
+  void liveJsonRunWithNoBalanceAssertionsAndPassingStepsIsPassed(
+      @org.junit.jupiter.api.io.TempDir Path tmpDir) throws Exception {
+    Path scenario = tmpDir.resolve("live-pass.yaml");
+    Files.writeString(
+        scenario,
+        """
+        version: "finsim/scenario/v1"
+        name: "live-pass"
+        network: "sandbox"
+        seed: 1
+        participants:
+          - id: "bank-a"
+            accounts: [{ reference: "ACC-1", initialBalance: "10.00", currency: "USD" }]
+          - id: "bank-b"
+            accounts: [{ reference: "ACC-2", initialBalance: "0.00", currency: "USD" }]
+        steps:
+          - step: 1
+            action: "TRANSFER"
+            from: "bank-a:ACC-1"
+            to: "bank-b:ACC-2"
+            amount: "1.00"
+            currency: "USD"
+            expectedState: "COMPLETED"
+        """);
+    String url = stubFinSim(200, "{\"transactionId\":\"tx-live-2\",\"state\":\"COMPLETED\"}");
+
+    Result result =
+        run("scenario", "run", scenario.toString(), "--live", "--finsim", url, "--json");
+
+    assertThat(result.exit()).isZero();
+    assertThat(result.out())
+        .contains("\"status\":\"PASSED\"")
+        .contains("\"passed\":true")
+        .contains("\"incomplete\":false")
+        .contains("\"skippedBalanceAssertions\":0");
+  }
 }

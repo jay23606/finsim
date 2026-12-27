@@ -432,12 +432,15 @@ final class ScenarioCommand implements Runnable {
       Map<String, Object> root = new LinkedHashMap<>();
       root.put("scenario", result.scenarioName());
       root.put("seed", result.seed());
-      root.put("passed", replay != null ? replay.passed() : result.passed());
+      boolean passed = replay != null ? replay.passed() : result.passed();
+      root.put("passed", passed);
       root.put(
           "status",
-          !result.assertionFailures().isEmpty()
-              ? "FAILED"
-              : skippedBalanceAssertions > 0 ? "INCOMPLETE" : "PASSED");
+          passed
+              ? "PASSED"
+              : skippedBalanceAssertions > 0 && result.assertionFailures().isEmpty()
+                  ? "INCOMPLETE"
+                  : "FAILED");
       root.put("incomplete", skippedBalanceAssertions > 0);
       root.put("skippedBalanceAssertions", skippedBalanceAssertions);
       List<Map<String, Object>> stepList = new ArrayList<>();

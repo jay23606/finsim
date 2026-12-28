@@ -61,9 +61,11 @@ export function TracesView({
   }, [mode, apiBaseUrl, networkId]);
   const selectedId = selected?.transactionId;
   const activeTransferId = useRef(selectedId);
+  const [detailStale, setDetailStale] = useState(false);
   useLayoutEffect(() => {
     activeTransferId.current = selectedId;
     setResolveErrorState(null);
+    setDetailStale(false);
   }, [selectedId, mode, apiBaseUrl, networkId]);
   const historyQuery = useQuery({
     queryKey: ["transfers", mode, apiBaseUrl, networkId, offset],
@@ -88,6 +90,28 @@ export function TracesView({
     queryFn: () => api.getTrace(selected!.transactionId),
     enabled: Boolean(selected?.transactionId),
   });
+
+  // Refresh the selected transfer (and its trace) along with the history list.
+  // The result is applied only if the same transfer is still selected in the same scope.
+  const refreshSelection = async () => {
+    const id = selected?.transactionId;
+    const scope = resolveScope.current;
+    if (!id || !scope) return;
+    const request = selectionRequest.current;
+    const isCurrent = () =>
+      request === selectionRequest.current &&
+      resolveScope.current === scope &&
+      activeTransferId.current === id;
+    try {
+      const transfer = await api.getTransfer(id);
+      if (!isCurrent()) return;
+      setDetailStale(false);
+      onUpdate(transfer);
+      void traceQuery.refetch();
+    } catch {
+      if (isCurrent()) setDetailStale(true);
+    }
+  };
 
   const resolveMutation = useMutation({
     mutationFn: ({ id }: { id: string; scope: ResolveScope }) => api.resolveTransfer(id),
@@ -127,7 +151,10 @@ export function TracesView({
           </h2>
           <button
             type="button"
-            onClick={() => historyQuery.refetch()}
+            onClick={() => {
+              void historyQuery.refetch();
+              void refreshSelection();
+            }}
             disabled={historyQuery.isFetching}
             aria-label="Refresh transfers"
             className={historyButtonClass}
@@ -243,6 +270,14 @@ export function TracesView({
         )}
         {selected ? (
           <>
+            {detailStale && (
+              <div
+                role="status"
+                className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-700 dark:text-amber-300"
+              >
+                Could not refresh {selected.transactionId}. The details below may be out of date.
+              </div>
+            )}
             {traceQuery.isError && (
               <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-2 font-mono text-xs text-amber-700 dark:text-amber-300">
                 Could not fetch trace for {selected.transactionId}:{" "}

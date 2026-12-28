@@ -168,6 +168,19 @@ describe("TracesView", () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
+  it("refreshes the selected transfer when history is refreshed after an external resolve", async () => {
+    const user = userEvent.setup();
+    const pending = { ...tx, state: "UNKNOWN" as const };
+    const onUpdate = vi.fn();
+    api.listTransfers.mockResolvedValue({ items: [tx], total: 1, limit: 25, offset: 0 });
+    renderWithProviders(
+      <TracesView mode="live" networkId="sandbox" selected={pending} onSelect={vi.fn()} onUpdate={onUpdate} />,
+    );
+    await user.click(screen.getByRole("button", { name: "Refresh transfers" }));
+    await waitFor(() => expect(api.getTransfer).toHaveBeenCalledWith(pending.transactionId));
+    await waitFor(() => expect(onUpdate).toHaveBeenCalledWith(tx));
+  });
+
   it("ignores a resolve error from an earlier network even when the transfer ID matches", async () => {
     const user = userEvent.setup();
     const pending = { ...tx, state: "UNKNOWN" as const };

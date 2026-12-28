@@ -51,6 +51,7 @@ export function TracesView({
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(0), [mode, apiBaseUrl, networkId]);
   const selectionRequest = useRef(0);
+  const detailRefreshVersion = useRef(0);
   const resolveScope = useRef<ResolveScope | null>(null);
   useLayoutEffect(() => {
     resolveScope.current = { mode, apiBaseUrl };
@@ -64,6 +65,7 @@ export function TracesView({
   const [detailStale, setDetailStale] = useState(false);
   useLayoutEffect(() => {
     activeTransferId.current = selectedId;
+    detailRefreshVersion.current += 1;
     setResolveErrorState(null);
     setDetailStale(false);
   }, [selectedId, mode, apiBaseUrl, networkId]);
@@ -92,14 +94,17 @@ export function TracesView({
   });
 
   // Refresh the selected transfer (and its trace) along with the history list.
-  // The result is applied only if the same transfer is still selected in the same scope.
+  // The result is applied only if the same transfer is still selected in the same scope,
+  // and no newer refresh, successful resolve, or selection change has superseded it.
   const refreshSelection = async () => {
     const id = selected?.transactionId;
     const scope = resolveScope.current;
     if (!id || !scope) return;
     const request = selectionRequest.current;
+    const version = ++detailRefreshVersion.current;
     const isCurrent = () =>
       request === selectionRequest.current &&
+      version === detailRefreshVersion.current &&
       resolveScope.current === scope &&
       activeTransferId.current === id;
     try {
@@ -117,6 +122,7 @@ export function TracesView({
     mutationFn: ({ id }: { id: string; scope: ResolveScope }) => api.resolveTransfer(id),
     onSuccess: (tx, { id, scope }) => {
       if (resolveScope.current === scope && activeTransferId.current === id && tx.transactionId === id) {
+        detailRefreshVersion.current += 1;
         setResolveErrorState(null);
         onUpdate(tx);
       }

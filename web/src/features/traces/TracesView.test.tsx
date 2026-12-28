@@ -168,6 +168,100 @@ describe("TracesView", () => {
     expect(onUpdate).not.toHaveBeenCalled();
   });
 
+  it("ignores a stale UNKNOWN detail response that arrives after a newer refresh", async () => {
+    const user = userEvent.setup();
+    const pending: TransferResponse = { ...tx, state: "UNKNOWN" };
+    let finishStale!: (transfer: TransferResponse) => void;
+    api.getTransfer
+      .mockImplementationOnce(() => new Promise<TransferResponse>((resolve) => { finishStale = resolve; }))
+      .mockResolvedValueOnce(tx);
+
+    function SelectionHarness() {
+      const [selection, setSelection] = useState<TransferResponse>(pending);
+      return (
+        <TracesView
+          mode="live"
+          networkId="sandbox"
+          selected={selection}
+          onSelect={setSelection}
+          onUpdate={setSelection}
+        />
+      );
+    }
+    renderWithProviders(<SelectionHarness />);
+    const refresh = screen.getByRole("button", { name: "Refresh transfers" });
+    await user.click(refresh);
+    await waitFor(() => expect(api.getTransfer).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(refresh).toBeEnabled());
+    await user.click(refresh);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Resolve Transfer" })).not.toBeInTheDocument());
+
+    await act(async () => finishStale(pending));
+    expect(screen.queryByRole("button", { name: "Resolve Transfer" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+  });
+
+  it("ignores an outstanding refresh that arrives after a local resolve", async () => {
+    const user = userEvent.setup();
+    const pending: TransferResponse = { ...tx, state: "UNKNOWN" };
+    let finishRefresh!: (transfer: TransferResponse) => void;
+    api.getTransfer.mockImplementationOnce(
+      () => new Promise<TransferResponse>((resolve) => { finishRefresh = resolve; }),
+    );
+
+    function SelectionHarness() {
+      const [selection, setSelection] = useState<TransferResponse>(pending);
+      return (
+        <TracesView
+          mode="live"
+          networkId="sandbox"
+          selected={selection}
+          onSelect={setSelection}
+          onUpdate={setSelection}
+        />
+      );
+    }
+    renderWithProviders(<SelectionHarness />);
+    await user.click(screen.getByRole("button", { name: "Refresh transfers" }));
+    await waitFor(() => expect(api.getTransfer).toHaveBeenCalledTimes(1));
+    await user.click(screen.getByRole("button", { name: "Resolve Transfer" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Resolve Transfer" })).not.toBeInTheDocument());
+
+    await act(async () => finishRefresh(pending));
+    expect(screen.queryByRole("button", { name: "Resolve Transfer" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument();
+  });
+
+  it("clears the stale-detail banner after a failed refresh is followed by a successful one", async () => {
+    const user = userEvent.setup();
+    const pending: TransferResponse = { ...tx, state: "UNKNOWN" };
+    api.getTransfer
+      .mockRejectedValueOnce(new Error("network down"))
+      .mockResolvedValueOnce(tx);
+
+    function SelectionHarness() {
+      const [selection, setSelection] = useState<TransferResponse>(pending);
+      return (
+        <TracesView
+          mode="live"
+          networkId="sandbox"
+          selected={selection}
+          onSelect={setSelection}
+          onUpdate={setSelection}
+        />
+      );
+    }
+    renderWithProviders(<SelectionHarness />);
+    const refresh = screen.getByRole("button", { name: "Refresh transfers" });
+    await user.click(refresh);
+    expect(await screen.findByText(/Could not refresh/)).toBeInTheDocument();
+
+    await waitFor(() => expect(refresh).toBeEnabled());
+    await user.click(refresh);
+    await waitFor(() => expect(screen.queryByText(/Could not refresh/)).not.toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Resolve Transfer" })).not.toBeInTheDocument();
+  });
+
   it("refreshes the selected transfer when history is refreshed after an external resolve", async () => {
     const user = userEvent.setup();
     const pending = { ...tx, state: "UNKNOWN" as const };
